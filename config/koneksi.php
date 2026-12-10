@@ -2,7 +2,7 @@
 // Konfigurasi Koneksi Database MySQL
 $host     = "localhost";
 $user     = "root";
-$password = ""; // Kosongkan jika default WampServer / XAMPP
+$password = "16062006"; // Kosongkan jika default WampServer / XAMPP
 $database = "db_webgis_gereja";
 
 $conn = mysqli_connect($host, $user, $password, $database);
