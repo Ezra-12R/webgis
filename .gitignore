@@ -1,0 +1,12 @@
+# File yang diabaikan
+# Abaikan konfigurasi database lokal
+config/koneksi.php
+
+# File sampah sistem operasi & editor
+.vscode/
+.DS_Store
+Thumbs.db
+# File sampah
+.vscode/
+.DS_Store
+Thumbs.db
