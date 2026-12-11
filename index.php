@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 require_once __DIR__ . '/config/koneksi.php';
@@ -73,7 +72,7 @@ $logoutUrl = $isAdmin
         .dropdown-menu {
             min-width: 200px;
             border: none;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
         }
 
         .dropdown-item {
@@ -234,12 +233,17 @@ $logoutUrl = $isAdmin
                     <div class="col-6">
 
                         <select id="filterKategori" class="form-select form-select-sm">
-
                             <option value="">Semua Kategori</option>
-                            <option value="Katedral">Katedral</option>
-                            <option value="Paroki">Paroki</option>
-                            <option value="Kapela">Kapela / Stasi</option>
-
+                            <?php
+                            $qKatFilter = mysqli_query($conn, "SELECT nama_kategori FROM tb_kategori ORDER BY urutan ASC, nama_kategori ASC");
+                            if ($qKatFilter):
+                                while ($kf = mysqli_fetch_assoc($qKatFilter)):
+                            ?>
+                                    <option value="<?= e($kf['nama_kategori']) ?>"><?= e($kf['nama_kategori']) ?></option>
+                            <?php
+                                endwhile;
+                            endif;
+                            ?>
                         </select>
 
                     </div>
