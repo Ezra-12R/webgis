@@ -16,7 +16,7 @@ Aplikasi WebGIS berbasis **PHP Native**, **MySQL**, **Leaflet.js**, dan **Bootst
 2. Pastikan service **Apache** dan **MySQL** sudah berjalan.
 3. Buka **phpMyAdmin** (`http://localhost/phpmyadmin`), klik tab **Import**, lalu pilih file:
    `database/db_webgis_gereja.sql` dan klik **Go/Import**.
-4. Cek konfigurasi koneksi di `config/koneksi.php` (default `user = "root"`, `password = ""`).
+4. Cek konfigurasi koneksi di
 5. Buka browser dan akses:
    - **Halaman Peta Utama:** `http://localhost/webgis-gereja-kupang/`
    - **Halaman Admin:** `http://localhost/webgis-gereja-kupang/admin/login.php`
