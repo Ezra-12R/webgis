@@ -108,7 +108,7 @@ if (isset($_GET['hapus_kategori'])) {
     }
 }
 
-// 5. Ambil Statistik, Data Kategori, dan Data Gereja
+// 5. Ambil Statistik & Data Kategori
 $statTotal = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS jml FROM tb_gereja"))['jml'];
 
 $qStats = mysqli_query($conn, "
@@ -125,7 +125,45 @@ while ($st = mysqli_fetch_assoc($qStats)) {
     $warnaMap[$st['nama_kategori']] = $st['warna'];
 }
 
-$result = mysqli_query($conn, "SELECT * FROM tb_gereja ORDER BY id_gereja DESC");
+// 6. Query Pencarian & Filter Data Gereja
+$filterQ         = trim($_GET['q'] ?? '');
+$filterKategori  = trim($_GET['kategori'] ?? '');
+$filterKecamatan = trim($_GET['kecamatan'] ?? '');
+
+$sqlGereja = "SELECT * FROM tb_gereja WHERE 1=1";
+$params = [];
+$types  = "";
+
+if ($filterQ !== '') {
+    $sqlGereja .= " AND (nama_gereja LIKE ? OR alamat LIKE ? OR kategori LIKE ? OR kecamatan LIKE ?)";
+    $likeQ = "%" . $filterQ . "%";
+    $params[] = $likeQ;
+    $params[] = $likeQ;
+    $params[] = $likeQ;
+    $params[] = $likeQ;
+    $types .= "ssss";
+}
+
+if ($filterKategori !== '') {
+    $sqlGereja .= " AND kategori = ?";
+    $params[] = $filterKategori;
+    $types .= "s";
+}
+
+if ($filterKecamatan !== '') {
+    $sqlGereja .= " AND kecamatan = ?";
+    $params[] = $filterKecamatan;
+    $types .= "s";
+}
+
+$sqlGereja .= " ORDER BY id_gereja DESC";
+$stmtGereja = mysqli_prepare($conn, $sqlGereja);
+if (!empty($params)) {
+    mysqli_stmt_bind_param($stmtGereja, $types, ...$params);
+}
+mysqli_stmt_execute($stmtGereja);
+$result = mysqli_stmt_get_result($stmtGereja);
+$jumlahTampil = mysqli_num_rows($result);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -204,11 +242,59 @@ $result = mysqli_query($conn, "SELECT * FROM tb_gereja ORDER BY id_gereja DESC")
                     </a>
                 </div>
             </div>
+
+            <!-- Bar Pencarian & Filter Data Gereja -->
+            <div class="card-body bg-light border-bottom py-2">
+                <form method="GET" id="formCariGereja" class="row g-2 align-items-center">
+                    <div class="col-md-5">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                            <input type="text"
+                                name="q"
+                                id="searchGereja"
+                                class="form-control"
+                                value="<?= e($filterQ) ?>"
+                                placeholder="Cari nama gereja, alamat, atau koordinat...">
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <select name="kategori" id="filterKategoriAdmin" class="form-select form-select-sm">
+                            <option value="">Semua Kategori</option>
+                            <?php foreach ($kategoriStats as $ks): ?>
+                                <option value="<?= e($ks['nama_kategori']) ?>" <?= $filterKategori === $ks['nama_kategori'] ? 'selected' : '' ?>>
+                                    <?= e($ks['nama_kategori']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <select name="kecamatan" id="filterKecamatanAdmin" class="form-select form-select-sm">
+                            <option value="">Semua Kecamatan</option>
+                            <?php foreach (['Alak', 'Maulafa', 'Oebobo', 'Kota Raja', 'Kota Lama', 'Kelapa Lima'] as $kec): ?>
+                                <option value="<?= $kec ?>" <?= $filterKecamatan === $kec ? 'selected' : '' ?>>
+                                    Kec. <?= $kec ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex justify-content-md-end align-items-center gap-2">
+                        <button type="button" id="btnResetCari" class="btn btn-sm btn-outline-secondary w-100" title="Reset Pencarian">
+                            <i class="bi bi-arrow-counterclockwise"></i> Reset
+                        </button>
+                    </div>
+                </form>
+                <div class="d-flex justify-content-between align-items-center mt-2">
+                    <small class="text-muted" id="infoJumlahData">
+                        Menampilkan <strong><?= $jumlahTampil ?></strong> dari <strong><?= $statTotal ?></strong> data gereja
+                    </small>
+                </div>
+            </div>
+
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 small">
+                <table class="table table-hover align-middle mb-0 small" id="tabelDataGereja">
                     <thead class="table-light">
                         <tr>
-                            <th>No</th>
+                            <th width="50">No</th>
                             <th>Nama Gereja</th>
                             <th>Kategori</th>
                             <th>Kecamatan</th>
@@ -217,17 +303,23 @@ $result = mysqli_query($conn, "SELECT * FROM tb_gereja ORDER BY id_gereja DESC")
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (mysqli_num_rows($result) === 0): ?>
+                        <?php if ($jumlahTampil === 0): ?>
                             <tr>
                                 <td colspan="6" class="text-center text-muted py-4">
-                                    Belum ada data lokasi gereja di database. Klik <strong>+ Tambah Gereja</strong> atau impor ulang data titik gereja di phpMyAdmin.
+                                    <?php if ($filterQ !== '' || $filterKategori !== '' || $filterKecamatan !== ''): ?>
+                                        Tidak ada data gereja yang cocok dengan kata kunci pencarian.
+                                    <?php else: ?>
+                                        Belum ada data lokasi gereja di database. Klik <strong>+ Tambah Gereja</strong> untuk menambahkan data.
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                         <?php else: ?>
                             <?php $no = 1;
                             while ($row = mysqli_fetch_assoc($result)): ?>
-                                <tr>
-                                    <td><?= $no++ ?></td>
+                                <tr class="row-gereja"
+                                    data-kategori="<?= e(strtolower($row['kategori'])) ?>"
+                                    data-kecamatan="<?= e(strtolower($row['kecamatan'])) ?>">
+                                    <td class="col-no"><?= $no++ ?></td>
                                     <td>
                                         <div class="fw-bold"><?= e($row['nama_gereja']) ?></div>
                                         <div class="text-muted"><?= e($row['alamat']) ?></div>
@@ -249,6 +341,11 @@ $result = mysqli_query($conn, "SELECT * FROM tb_gereja ORDER BY id_gereja DESC")
                                     </td>
                                 </tr>
                             <?php endwhile; ?>
+                            <tr id="emptySearchRow" class="d-none">
+                                <td colspan="6" class="text-center text-muted py-4">
+                                    <i class="bi bi-search me-1"></i> Tidak ada data gereja yang sesuai dengan pencarian Anda.
+                                </td>
+                            </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
@@ -256,7 +353,7 @@ $result = mysqli_query($conn, "SELECT * FROM tb_gereja ORDER BY id_gereja DESC")
         </div>
     </div>
 
-    <!-- Modal Lihat Data Kategori -->
+    <!-- Modal Lihat Data Kategori + Pencarian -->
     <div class="modal fade" id="modalLihatKategori" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content border-0 shadow">
@@ -264,9 +361,35 @@ $result = mysqli_query($conn, "SELECT * FROM tb_gereja ORDER BY id_gereja DESC")
                     <h6 class="modal-title fw-bold"><i class="bi bi-tags-fill me-1"></i> Data Kategori Gereja Katolik</h6>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
+
+                <!-- Bar Pencarian Data Kategori -->
+                <div class="bg-light border-bottom px-3 py-2">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-8 col-sm-9">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                <input type="text"
+                                    id="searchKategoriModal"
+                                    class="form-control"
+                                    placeholder="Cari nama kategori atau kode warna...">
+                            </div>
+                        </div>
+                        <div class="col-4 col-sm-3">
+                            <button type="button" id="btnResetCariKategori" class="btn btn-sm btn-outline-secondary w-100">
+                                <i class="bi bi-arrow-counterclockwise"></i> Reset
+                            </button>
+                        </div>
+                    </div>
+                    <div class="mt-1">
+                        <small class="text-muted" id="infoJumlahKategori">
+                            Menampilkan <strong><?= count($kategoriStats) ?></strong> dari <strong><?= count($kategoriStats) ?></strong> kategori
+                        </small>
+                    </div>
+                </div>
+
                 <div class="modal-body p-0">
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 small">
+                        <table class="table table-hover align-middle mb-0 small" id="tabelDataKategori">
                             <thead class="table-light">
                                 <tr>
                                     <th width="50">No</th>
@@ -280,8 +403,10 @@ $result = mysqli_query($conn, "SELECT * FROM tb_gereja ORDER BY id_gereja DESC")
                             <tbody>
                                 <?php $noKat = 1;
                                 foreach ($kategoriStats as $ks): ?>
-                                    <tr>
-                                        <td><?= $noKat++ ?></td>
+                                    <tr class="row-kategori"
+                                        data-nama="<?= e(strtolower($ks['nama_kategori'])) ?>"
+                                        data-warna="<?= e(strtolower($ks['warna'])) ?>">
+                                        <td class="col-no-kat"><?= $noKat++ ?></td>
                                         <td>
                                             <span class="badge" style="background-color: <?= e($ks['warna']) ?>; font-size: 0.82rem;">
                                                 <?= e($ks['nama_kategori']) ?>
@@ -314,6 +439,11 @@ $result = mysqli_query($conn, "SELECT * FROM tb_gereja ORDER BY id_gereja DESC")
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
+                                <tr id="emptySearchKategoriRow" class="d-none">
+                                    <td colspan="6" class="text-center text-muted py-4">
+                                        <i class="bi bi-search me-1"></i> Kategori tidak ditemukan.
+                                    </td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -419,6 +549,126 @@ $result = mysqli_query($conn, "SELECT * FROM tb_gereja ORDER BY id_gereja DESC")
             document.getElementById('editKatUrutan').value = urutan;
 
             new bootstrap.Modal(document.getElementById('modalEditKategori')).show();
+        }
+
+        // 1. Pencarian & Filter Instan pada Tabel Data Gereja
+        const searchInput = document.getElementById('searchGereja');
+        const filterKatSelect = document.getElementById('filterKategoriAdmin');
+        const filterKecSelect = document.getElementById('filterKecamatanAdmin');
+        const btnResetCari = document.getElementById('btnResetCari');
+        const rowsGereja = document.querySelectorAll('#tabelDataGereja tbody tr.row-gereja');
+        const emptySearchRow = document.getElementById('emptySearchRow');
+        const infoJumlahData = document.getElementById('infoJumlahData');
+        const totalSemuaData = <?= (int) $statTotal ?>;
+
+        function filterTabelGereja() {
+            if (rowsGereja.length === 0) return;
+
+            const keyword = searchInput.value.toLowerCase().trim();
+            const katVal = filterKatSelect.value.toLowerCase().trim();
+            const kecVal = filterKecSelect.value.toLowerCase().trim();
+
+            let visibleCount = 0;
+
+            rowsGereja.forEach((row) => {
+                const textContent = row.textContent.toLowerCase();
+                const rowKat = row.getAttribute('data-kategori') || '';
+                const rowKec = row.getAttribute('data-kecamatan') || '';
+
+                const matchKeyword = keyword === '' || textContent.includes(keyword);
+                const matchKategori = katVal === '' || rowKat === katVal;
+                const matchKec = kecVal === '' || rowKec === kecVal;
+
+                if (matchKeyword && matchKategori && matchKec) {
+                    row.classList.remove('d-none');
+                    visibleCount++;
+                    const noCell = row.querySelector('.col-no');
+                    if (noCell) noCell.textContent = visibleCount;
+                } else {
+                    row.classList.add('d-none');
+                }
+            });
+
+            if (emptySearchRow) {
+                emptySearchRow.classList.toggle('d-none', visibleCount > 0);
+            }
+
+            if (infoJumlahData) {
+                infoJumlahData.innerHTML = `Menampilkan <strong>${visibleCount}</strong> dari <strong>${totalSemuaData}</strong> data gereja`;
+            }
+        }
+
+        if (searchInput) searchInput.addEventListener('input', filterTabelGereja);
+        if (filterKatSelect) filterKatSelect.addEventListener('change', filterTabelGereja);
+        if (filterKecSelect) filterKecSelect.addEventListener('change', filterTabelGereja);
+        if (btnResetCari) {
+            btnResetCari.addEventListener('click', () => {
+                if (window.location.search.includes('q=') || window.location.search.includes('kategori=') || window.location.search.includes('kecamatan=')) {
+                    window.location.href = 'index.php';
+                    return;
+                }
+                searchInput.value = '';
+                filterKatSelect.value = '';
+                filterKecSelect.value = '';
+                filterTabelGereja();
+            });
+        }
+
+        // 2. Pencarian Instan pada Data Kategori (Modal Lihat Data Kategori)
+        const searchKatInput = document.getElementById('searchKategoriModal');
+        const btnResetCariKat = document.getElementById('btnResetCariKategori');
+        const rowsKategori = document.querySelectorAll('#tabelDataKategori tbody tr.row-kategori');
+        const emptySearchKatRow = document.getElementById('emptySearchKategoriRow');
+        const infoJumlahKategori = document.getElementById('infoJumlahKategori');
+        const totalSemuaKategori = <?= count($kategoriStats) ?>;
+
+        function filterTabelKategori() {
+            const keyword = searchKatInput.value.toLowerCase().trim();
+            let visibleKatCount = 0;
+
+            rowsKategori.forEach((row) => {
+                const namaKat = row.getAttribute('data-nama') || '';
+                const warnaKat = row.getAttribute('data-warna') || '';
+                const cocok = keyword === '' || namaKat.includes(keyword) || warnaKat.includes(keyword);
+
+                if (cocok) {
+                    row.classList.remove('d-none');
+                    visibleKatCount++;
+                    const noCell = row.querySelector('.col-no-kat');
+                    if (noCell) noCell.textContent = visibleKatCount;
+                } else {
+                    row.classList.add('d-none');
+                }
+            });
+
+            if (emptySearchKatRow) {
+                emptySearchKatRow.classList.toggle('d-none', visibleKatCount > 0);
+            }
+
+            if (infoJumlahKategori) {
+                infoJumlahKategori.innerHTML = `Menampilkan <strong>${visibleKatCount}</strong> dari <strong>${totalSemuaKategori}</strong> kategori`;
+            }
+        }
+
+        if (searchKatInput) {
+            searchKatInput.addEventListener('input', filterTabelKategori);
+        }
+        if (btnResetCariKat) {
+            btnResetCariKat.addEventListener('click', () => {
+                searchKatInput.value = '';
+                filterTabelKategori();
+            });
+        }
+
+        // Bersihkan pencarian kategori saat modal ditutup
+        const modalLihatKatEl = document.getElementById('modalLihatKategori');
+        if (modalLihatKatEl) {
+            modalLihatKatEl.addEventListener('hidden.bs.modal', () => {
+                if (searchKatInput) {
+                    searchKatInput.value = '';
+                    filterTabelKategori();
+                }
+            });
         }
     </script>
 </body>
