@@ -2,10 +2,22 @@
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/../config/koneksi.php';
 
+// Ambil daftar kategori secara dinamis dari tabel tb_kategori
+$daftarKategori = [];
+$qKategori = mysqli_query($conn, "SELECT nama_kategori FROM tb_kategori ORDER BY urutan ASC, nama_kategori ASC");
+if ($qKategori) {
+    while ($k = mysqli_fetch_assoc($qKategori)) {
+        $daftarKategori[] = $k['nama_kategori'];
+    }
+}
+if (empty($daftarKategori)) {
+    $daftarKategori = ['Katedral', 'Paroki', 'Kapela'];
+}
+
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nama_gereja = trim($_POST['nama_gereja']);
-    $kategori    = $_POST['kategori'];
+    $kategori    = trim($_POST['kategori']);
     $kecamatan   = $_POST['kecamatan'];
     $alamat      = trim($_POST['alamat']);
     $jadwal_misa = trim($_POST['jadwal_misa']);
@@ -71,9 +83,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <div class="col-6">
                                 <label class="form-label small fw-semibold">Kategori *</label>
                                 <select name="kategori" class="form-select" required>
-                                    <option value="Paroki">Paroki</option>
-                                    <option value="Katedral">Katedral</option>
-                                    <option value="Kapela">Kapela / Stasi</option>
+                                    <?php foreach ($daftarKategori as $kat): ?>
+                                        <option value="<?= e($kat) ?>" <?= $kat === 'Paroki' ? 'selected' : '' ?>>
+                                            <?= e($kat) ?>
+                                        </option>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
                             <div class="col-6">
