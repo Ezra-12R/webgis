@@ -46,47 +46,42 @@ fetch('assets/geojson/kecamatan_kupang.geojson')
         // Kontrol Layer Basemap & Batas Wilayah
         L.control.layers(
             { "Peta Jalan (OSM)": osmLayer, "Citra Satelit (Esri)": satelitLayer },
-            { "Batas Kecamatan": kecamatanLayer, "Titik Gereja": markersLayer },
+            { "Batas Kecamatan": kecamatanLayer, "Titik": markersLayer },
             { position: 'topright' }
         ).addTo(map);
     })
     .catch(err => console.warn('GeoJSON kecamatan gagal dimuat:', err));
 
-// Kontrol Legenda di pojok kanan bawah
+// Kontrol Legenda Dinamis di pojok kanan bawah
+let legendDiv = null;
 const legend = L.control({ position: 'bottomright' });
 legend.onAdd = function () {
-    const div = L.DomUtil.create('div', 'map-legend');
-    div.innerHTML = `
-        <div class="fw-bold mb-1">Kategori Gereja</div>
-        <div><span class="legend-dot" style="background:#b91c1c;"></span>Gereja Katedral</div>
-        <div><span class="legend-dot" style="background:#1d4ed8;"></span>Gereja Paroki</div>
-        <div><span class="legend-dot" style="background:#059669;"></span>Kapela / Stasi</div>
-    `;
-    return div;
+    legendDiv = L.DomUtil.create('div', 'map-legend');
+    legendDiv.innerHTML = `<div class="fw-bold mb-1">Kategori Gereja</div><div class="text-muted">Memuat...</div>`;
+    return legendDiv;
 };
 legend.addTo(map);
 
-// Buat Custom Pin Marker dengan Ikon Salib
-function createChurchIcon(kategori) {
-    let cls = 'pin-paroki';
-    if (kategori === 'Katedral') cls = 'pin-katedral';
-    if (kategori === 'Kapela') cls = 'pin-kapela';
+function updateLegend(categories) {
+    if (!legendDiv || !categories || categories.length === 0) return;
+    const rows = categories.map(cat =>
+        `<div><span class="legend-dot" style="background:${cat.warna};"></span>${cat.nama_kategori}</div>`
+    ).join('');
+    legendDiv.innerHTML = `<div class="fw-bold mb-1">Kategori Gereja</div>${rows}`;
+}
 
+// Buat Custom Pin Marker dengan Warna Dinamis dari Database
+function createChurchIcon(warna) {
+    const pinColor = warna || '#1d4ed8';
     return L.divIcon({
         className: '',
-        html: `<div class="custom-pin ${cls}">
+        html: `<div class="custom-pin" style="background:${pinColor};">
                 <svg viewBox="0 0 24 24"><path d="M10 2h4v6h6v4h-6v10h-4V12H4V8h6V2z"/></svg>
                </div>`,
         iconSize: [34, 34],
         iconAnchor: [17, 34],
         popupAnchor: [0, -32]
     });
-}
-
-function getBadgeClass(kategori) {
-    if (kategori === 'Katedral') return 'badge-katedral';
-    if (kategori === 'Kapela') return 'badge-kapela';
-    return 'badge-paroki';
 }
 
 // Ambil data dari API PHP
@@ -108,6 +103,9 @@ function loadGerejaData() {
         .then(res => res.json())
         .then(response => {
             currentData = response.data || [];
+            if (response.categories) {
+                updateLegend(response.categories);
+            }
             renderMarkers(currentData);
             renderSidebarList(currentData);
             document.getElementById('totalCount').textContent = `${currentData.length} lokasi ditemukan`;
@@ -128,8 +126,9 @@ function renderMarkers(data) {
     }
 
     data.forEach(item => {
+        const badgeColor = item.warna_kategori || '#1d4ed8';
         const marker = L.marker([item.latitude, item.longitude], {
-            icon: createChurchIcon(item.kategori)
+            icon: createChurchIcon(badgeColor)
         });
 
         const jarakInfo = item.jarak_km !== null
@@ -138,7 +137,7 @@ function renderMarkers(data) {
 
         const popupHtml = `
             <div style="min-width:230px; max-width:270px;">
-                <span class="badge ${getBadgeClass(item.kategori)} mb-1">${item.kategori}</span>
+                <span class="badge text-white mb-1" style="background-color:${badgeColor};">${item.kategori}</span>
                 <h6 class="fw-bold mb-1">${item.nama_gereja}</h6>
                 <div class="text-muted small mb-1">Kec. ${item.kecamatan}</div>
                 ${jarakInfo}
@@ -170,6 +169,7 @@ function renderSidebarList(data) {
     }
 
     container.innerHTML = data.map(item => {
+        const badgeColor = item.warna_kategori || '#1d4ed8';
         const jarakBadge = item.jarak_km !== null
             ? `<span class="badge bg-success-subtle text-success border border-success-subtle">${item.jarak_km} km</span>`
             : '';
@@ -177,7 +177,7 @@ function renderSidebarList(data) {
         return `
             <div class="church-card" id="card-${item.id_gereja}" onclick="focusGereja(${item.id_gereja})">
                 <div class="d-flex justify-content-between align-items-start mb-1">
-                    <span class="badge ${getBadgeClass(item.kategori)}">${item.kategori}</span>
+                    <span class="badge text-white" style="background-color:${badgeColor};">${item.kategori}</span>
                     ${jarakBadge}
                 </div>
                 <div class="fw-bold text-dark mb-1">${item.nama_gereja}</div>
@@ -238,9 +238,13 @@ function openDetailModal(id) {
     const item = currentData.find(g => g.id_gereja === id);
     if (!item) return;
 
+    const badgeColor = item.warna_kategori || '#1d4ed8';
     document.getElementById('modalTitle').textContent = item.nama_gereja;
-    document.getElementById('modalKategori').textContent = item.kategori;
-    document.getElementById('modalKategori').className = `badge ${getBadgeClass(item.kategori)}`;
+    const modalKatEl = document.getElementById('modalKategori');
+    modalKatEl.textContent = item.kategori;
+    modalKatEl.className = 'badge text-white mb-1 border border-white border-opacity-50';
+    modalKatEl.style.backgroundColor = badgeColor;
+
     document.getElementById('modalKecamatan').textContent = `Kecamatan ${item.kecamatan}`;
     document.getElementById('modalFoto').src = item.foto_url;
     document.getElementById('modalAlamat').textContent = item.alamat;

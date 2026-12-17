@@ -20,24 +20,28 @@ $keyword   = isset($_GET['q']) ? trim($_GET['q']) : '';
 $userLat   = isset($_GET['lat']) && is_numeric($_GET['lat']) ? floatval($_GET['lat']) : null;
 $userLng   = isset($_GET['lng']) && is_numeric($_GET['lng']) ? floatval($_GET['lng']) : null;
 
-$sql = "SELECT id_gereja, nama_gereja, kategori, kecamatan, alamat, jadwal_misa, kontak, latitude, longitude, foto FROM tb_gereja WHERE 1=1";
+$sql = "SELECT g.id_gereja, g.nama_gereja, g.kategori, g.kecamatan, g.alamat, g.jadwal_misa, g.kontak, g.latitude, g.longitude, g.foto,
+               COALESCE(k.warna, '#1d4ed8') AS warna_kategori
+        FROM tb_gereja g
+        LEFT JOIN tb_kategori k ON g.kategori = k.nama_kategori
+        WHERE 1=1";
 $params = [];
 $types  = "";
 
 if ($kecamatan !== '') {
-    $sql .= " AND kecamatan = ?";
+    $sql .= " AND g.kecamatan = ?";
     $params[] = $kecamatan;
     $types .= "s";
 }
 
 if ($kategori !== '') {
-    $sql .= " AND kategori = ?";
+    $sql .= " AND g.kategori = ?";
     $params[] = $kategori;
     $types .= "s";
 }
 
 if ($keyword !== '') {
-    $sql .= " AND (nama_gereja LIKE ? OR alamat LIKE ? OR jadwal_misa LIKE ?)";
+    $sql .= " AND (g.nama_gereja LIKE ? OR g.alamat LIKE ? OR g.jadwal_misa LIKE ?)";
     $like = "%" . $keyword . "%";
     $params[] = $like;
     $params[] = $like;
@@ -45,7 +49,7 @@ if ($keyword !== '') {
     $types .= "sss";
 }
 
-$sql .= " ORDER BY FIELD(kategori, 'Katedral', 'Paroki', 'Kapela'), nama_gereja ASC";
+$sql .= " ORDER BY COALESCE(k.urutan, 99) ASC, g.nama_gereja ASC";
 
 $stmt = mysqli_prepare($conn, $sql);
 if (!empty($params)) {
@@ -73,6 +77,15 @@ while ($row = mysqli_fetch_assoc($result)) {
     $data[] = $row;
 }
 
+// Ambil seluruh daftar kategori beserta warnanya untuk legenda peta dinamis
+$categories = [];
+$qKat = mysqli_query($conn, "SELECT nama_kategori, warna FROM tb_kategori ORDER BY urutan ASC, nama_kategori ASC");
+if ($qKat) {
+    while ($katRow = mysqli_fetch_assoc($qKat)) {
+        $categories[] = $katRow;
+    }
+}
+
 // Jika lokasi user aktif, urutkan berdasarkan jarak terdekat
 if ($userLat !== null && $userLng !== null) {
     usort($data, function ($a, $b) {
@@ -81,9 +94,10 @@ if ($userLat !== null && $userLng !== null) {
 }
 
 echo json_encode([
-    'status' => 'success',
-    'total'  => count($data),
+    'status'        => 'success',
+    'total'         => count($data),
+    'categories'    => $categories,
     'user_location' => ($userLat !== null && $userLng !== null) ? ['lat' => $userLat, 'lng' => $userLng] : null,
-    'data'   => $data
+    'data'          => $data
 ], JSON_UNESCAPED_UNICODE);
 ?>
